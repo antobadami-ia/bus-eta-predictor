@@ -14,5 +14,5 @@ class LGBMETAModel(ETAModel):
         return list(getattr(m, "feature_name_", None) or m.booster_.feature_name())
 
     def predict(self, X: pd.DataFrame) -> float:
-        pred = self._model.predict(X)
+        pred = self._model.predict(X[self.feature_names])
         return float(np.clip(pred, 0, None)[0])
