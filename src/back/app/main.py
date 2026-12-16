@@ -9,24 +9,24 @@ from app.errors import ETAError
 from app.geo.traza import ProcesadorTraza
 from app.geo.paradas import CatalogoParadas
 from app.sanitizer.base import RangeSanitizer
-from app.model.lgbm import LGBMETAModel
+from app.model.tramos import TramosETAModel
 from app.service import ETAService
 from app.clients import traffic
-from app.features import COLUMNAS
+from app.features import COLUMNAS_DISPONIBLES, cargar_tabla_hist
 
 app = FastAPI(title="ETA colectivos MBTA - ruta 1")
 
-# Para cambiar la sanitización o el modelo en el futuro, solo se tocan estas dos líneas:
+# Para cambiar la sanitización o el modelo en el futuro, solo se tocan estas líneas:
 sanitizer = RangeSanitizer()
-modelo = LGBMETAModel(config.MODEL_PATH)
+modelo = TramosETAModel(config.MODEL_CERCA_PATH, config.MODEL_LEJOS_PATH,
+                        config.UMBRAL_TRAMO_KM)
+cum_hist = cargar_tabla_hist(config.TABLA_HIST_PATH)
 
-if modelo.feature_names != COLUMNAS:
-    faltan = [c for c in modelo.feature_names if c not in COLUMNAS]
-    sobran = [c for c in COLUMNAS if c not in modelo.feature_names]
+desconocidas = [c for c in modelo.feature_names if c not in COLUMNAS_DISPONIBLES]
+if desconocidas:
     raise RuntimeError(
-        f"Las features no coinciden con el modelo. "
-        f"Faltan en features.py: {faltan}. Sobran: {sobran}. "
-        f"Orden del modelo: {modelo.feature_names}"
+        f"El modelo usa features que features.py no calcula: {desconocidas}. "
+        f"Features del modelo: {modelo.feature_names}"
     )
 
 servicio = ETAService(
@@ -34,6 +34,7 @@ servicio = ETAService(
     paradas=CatalogoParadas(config.PARADAS_CSV, config.GTFS_ZIP, config.SHAPE_BY_DIRECTION),
     sanitizer=sanitizer,
     modelo=modelo,
+    cum_hist=cum_hist,
 )
 
 

@@ -34,9 +34,9 @@
 * **Consideraciones de Calidad, Limpieza y Prevención de *Data Leakage*:**
   * **Valores Faltantes:** Las variables críticas de geolocalización, temporalidad y tránsito están completas. Los nulos en variables climáticas se imputan mediante propagación temporal bidireccional (`bfill` seguido de `ffill`). Los registros sin reporte de ocupación (`1.28%` del total) se imputan con la clase mayoritaria (`MANY_SEATS_AVAILABLE = 1`).
   * **Detección y Filtrado de Outliers:** El bot cosechador incluye la bandera `es_desvio` (distancia > 70 metros respecto a la traza oficial). Dado que los desvíos distorsionan la estimación lineal sobre la ruta, se descartan íntegramente todos los viajes (`trip_id`) que hayan registrado al menos un desvío. Asimismo, se corrigen lecturas anómalas de velocidad (`> 90 km/h` o detenciones con delta nulo/negativo).
-  * **Prevención de *Data Leakage*:** Se eliminan todas las paradas ya superadas por el vehículo (`distancia_restante_km <= 0.03 km`) y aquellas paradas que quedaron truncadas al finalizar la captura del viaje (sin timestamp real de llegada). Además, se purgan identificadores internos (`trip_id`, `bus_id`), coordenadas crudas y timestamps absolutos antes del entrenamiento.
+  * **Prevención de *Data Leakage*:** Se eliminan todas las paradas ya superadas por el vehículo (`distancia_restante_km <= 0.03 km`) y aquellas paradas que quedaron truncadas al finalizar la captura del viaje (sin timestamp real de llegada). Además, se purgan identificadores internos (`trip_id`, `bus_id`), coordenadas crudas y timestamps absolutos antes del entrenamiento. En la v2 se amplió a 52.869 registros.
 
-  **El dataset puede ser descargado desde el siguiente enlace: https://drive.google.com/file/d/1shwuriBwPl7l0koQ9cN5mPCp0M27rTxb/view?usp=drive_link
+  **El dataset puede ser descargado desde el siguiente enlace: https://drive.google.com/file/d/1DIEZYtj2x8SuCoXI62Oa1r24dZWkM0zn/view?usp=sharing
 
 ### 2.3. Métricas de Éxito y Baseline
 
@@ -66,7 +66,7 @@ El proyecto está distribuido de la siguiente forma:
 
 ```text
 ├── data/                   # Datasets crudos y procesados (Excluido en .gitignore)
-|   └── dataharvesterbot/   # Bot recolector de datos telemétricos, tráfico y clima (Esto es un SUBMODULO del repositorio)
+|   └── data-harvester-bot/   # Bot recolector de datos telemétricos, tráfico y clima (Esto es un SUBMODULO del repositorio)
 ├── images/                 # Recursos gráficos y capturas del análisis exploratorio
 ├── models/                 # Artefactos de modelos entrenados serializados
 ├── notebooks/              # Cuadernos Jupyter de exploración (EDA), prototipado y pipelines
@@ -91,6 +91,11 @@ Estre proceso llevo el dataset incial de ~11500 filas a un total de ~106.831 fil
 
 Para más detalles consultar el archivo "notebooks/02_eda_pipeline_M1"
 
+### Cambios en la versión 2
+- Features nuevas: `paradas_restantes`, `dist_proxima_parada_km`, `t_hist_entre_paradas` (calculada solo con datos de entrenamiento), `gap_adelante_km` y `adelante_detenido`.
+- `dia_semana` se reemplazó por `es_fin_de_semana`.
+- Con los datos ampliados, el pipeline pasó de 52.869 registros crudos a 468.635 filas.
+
 
 ## 💻 5. Entorno de Desarrollo y Reproducibilidad
 
@@ -103,7 +108,7 @@ Para más detalles consultar el archivo "notebooks/02_eda_pipeline_M1"
 
 1. **Clonar el repositorio:**
 ```bash
-git clone https://github.com/AntoBadami/bus-eta-predictor.git
+git clone --recurse-submodules -b v2-antonella https://github.com/antobadami-ia/bus-eta-predictor.git
 cd bus-eta-predictor
 
 ```
@@ -142,8 +147,10 @@ Dichas keys se pueden gestionar en https://my.tomtom.com/ y https://api-v3.mbta.
     npm run dev     # Iniciar app web
 ```
 
+Los modelos entrenados y la tabla histórica ya están incluidos en models/
 
-## 📊 7. Resultados y Validación Estadística
+
+## 📊 7. Resultados de la versión 1
 
 La evaluación del modelo atravesó tres etapas iterativas para garantizar que las métricas obtenidas reflejen la capacidad real de generalización en un entorno productivo de transporte urbano y no artefactos estadísticos derivados del muestreo.
 
@@ -233,28 +240,67 @@ Para cuantificar la ganancia real aportada por el aprendizaje automático frente
 * **Superioridad Consistente en Todos los Horizontes:** LightGBM supera ampliamente al *baseline* en los tres rangos operativos, reduciendo el error a más de la mitad incluso en distancias cortas (`< 1 km`, donde baja de ~3 minutos a **86,59 s**).
 * **Mayor Impacto a Mayor Distancia:** La brecha de mejora crece proporcionalmente con la longitud del trayecto, alcanzando una reducción del **72,61% en tramos lejanos (`> 3 km`)**, donde el cálculo físico colapsa (800,79 s / ~13,3 minutos de error) al ignorar la acumulación de paradas intermedias, tiempos de ascenso/descenso de pasajeros e intersecciones semaforizadas que el modelo logra aprender a partir del dataset.
 
-## 🎯 8. Conclusiones y Próximos Pasos
+## 📈 8. Resultados de la versión 2
 
-### 8.1. ¿Qué logramos con el modelo?
-* **Una mejora enorme frente al cálculo tradicional:** El cálculo simple de "distancia dividido velocidad" (`eta_teorico_actual`) falla en la calle porque no tiene en cuenta que el colectivo frena en paradas, espera en semáforos y sufre el tráfico de hora pico. Nuestro modelo **LightGBM** aprendió estos patrones reales y logró bajar el error promedio de **8 minutos y medio (503 s)** a **2 minutos y medio (159 s)**, reduciendo el error global en casi un **70%**.
-* **El modelo "entiende" la física del recorrido:** Al revisar qué variables usa más para decidir, confirmamos que no adivina al azar: toma como base cuántos kilómetros faltan (`distancia_restante_km`) y el tiempo teórico, y luego ajusta esa predicción según la hora del día, el sentido del viaje y la zona exacta de la ciudad por donde va circulando.
-* **Rendimiento según qué tan lejos está el colectivo:** 
-  * Cuando el colectivo viene lejos (**más de 3 km**), el modelo cumple exactamente con la meta ideal del proyecto (~3,6 minutos de error promedio) y supera por más del 72% al cálculo físico.
-  * Cuando está cerca (**menos de 1 km**), baja el error a **86 segundos** (menos de la mitad que el cálculo tradicional), aunque todavía queda un margen de mejora de unos 25 segundos para alcanzar la precisión ideal.
+### Datos
+Se amplió la recolección a 52.869 registros crudos (468.635 filas procesadas), de los días 4 al 6 de noviembre y 10 al 16 de diciembre de 2026.
+División por días completos: entrenamiento hasta el 13/12, validación el 14/12 y test el 15 y 16/12.
 
-### 8.2. Aprendizajes clave sobre los datos
-* **Evitar hacer trampa sin querer (*Data Leakage*):** Al principio, al dividir los datos por fila, registros del mismo minuto quedaban mezclados entre entrenamiento y prueba, haciendo que el modelo pareciera un poco mejor de lo que realmente era (153 s vs. 159 s). Al corregir esto y separar estrictamente el pasado para entrenar y el futuro para evaluar, obtuvimos métricas 100% honestas y confiables.
-* **Menos variables, mejor generalización:** Como los datos recolectados cubren solo 53 horas seguidas (del 4 al 6 de noviembre), el clima casi no cambió de un día a otro y el modelo usaba la temperatura como una "pista" para adivinar qué hora era. Al quitar las variables climáticas, el modelo mantuvo exactamente la misma precisión pero se volvió más limpio y robusto.
+### Mejoras
+- Features nuevas: paradas restantes, distancia a la próxima parada, tiempo histórico entre paradas y distancia/estado del colectivo de adelante.
+- `dia_semana` se reemplazó por `es_fin_de_semana`.
+- Dos modelos según la distancia: uno especializado para menos de 1 km y el modelo general para el resto.
 
-### 8.3. ¿Cómo seguir mejorando el proyecto?
-Para llevar este sistema a una aplicación real y afinar aún más la precisión en el último kilómetro, los próximos pasos son:
+### Ablación (MAE en segundos)
+| Modelo | Global | < 1 km | 1-3 km | > 3 km |
+|---|---|---|---|---|
+| Baseline físico | 490,8 | 178,0 | 403,4 | 781,9 |
+| A: features v1 | 187,0 | 94,1 | 163,5 | 271,0 |
+| B: sin dia_semana | 171,0 | 90,4 | 150,9 | 243,5 |
+| C: + paradas | 169,6 | 89,1 | 149,7 | 241,8 |
+| D: + histórico entre paradas | 167,7 | 88,6 | 147,6 | 239,1 |
+| E: + colectivo de adelante | 165,6 | 85,9 | 145,2 | 237,8 |
+| F: E + clima suave | 165,0 | 85,4 | 144,8 | 237,0 |
+| G: E + clima completo | 166,1 | 84,9 | 145,5 | 239,6 |
 
-1. **Juntar más semanas de datos:** Capturar información durante varios meses permitirá que el modelo aprenda la diferencia entre días hábiles, fines de semana y días de lluvia real sin confundirse con el horario.
-2. **Sumar detalles de las paradas:** Agregar cuántas paradas intermedias le faltan al colectivo antes de llegar y cuánto tiempo lleva frenado en ese momento podría ayudará a bajar el error cuando el vehículo está a menos de 1 km.
-3. **Limpiar y especializar:** Eliminar variables que no aportaron valor (como `current_status_encoded`) y evaluar modelos específicos para distancias cortas vs. distancias largas.
+El clima no aportó una mejora relevante, por lo que se excluyó.
 
-## 🖼️ 9. Capturas de la Interfaz
+### v1 original vs. v2 final (mismo test)
+| Tramo | v1 | v2 | Mejora | Objetivo | ¿Cumple? |
+|---|---|---|---|---|---|
+| Global | 181,1 | 165,0 | 8,9 % | - | - |
+| < 1 km | 94,2 | 83,3 | 11,6 % | < 45-60 | No |
+| 1-3 km | 162,1 | 145,2 | 10,4 % | < 90-120 | No |
+| > 3 km | 256,4 | 237,8 | 7,3 % | < 180-240 | Sí |
+
+Frente al baseline físico, la v2 reduce el error global un 66 %.
+
+### Limitaciones
+- El test abarca solo dos días hábiles, por lo que no se evaluó el desempeño en fines de semana.
+- La combinación final de modelos se eligió mirando los resultados de test, con diferencias pequeñas.
+- El bot registra posiciones cada cierto intervalo (cerca de 99 s en los datos de noviembre), lo que limita la precisión en distancias cortas.
+
+
+## 🎯 9. Conclusiones y Próximos Pasos
+
+### 9.1. Logros
+- La v2 reduce el error global un 66 % frente al baseline físico (de 490,8 a 165,0 s).
+- Frente al modelo v1, sobre el mismo test, mejora en los tres tramos (8,9 % global).
+- Se cumple el objetivo para más de 3 km; quedan pendientes los de menos de 1 km y de 1 a 3 km.
+
+### 9.2. Aprendizajes
+- Separar los datos por tiempo es necesario para evitar data leakage.
+- Con pocos días, `dia_semana` perjudica la generalización.
+- El clima no aportó una mejora relevante con los datos disponibles.
+
+### 9.3. Próximos pasos
+- Recolectar varias semanas, para evaluar fines de semana y condiciones de clima variadas.
+- Agregar el tiempo que el colectivo lleva detenido.
+- Aumentar la frecuencia de muestreo del bot para mejorar la precisión en distancias cortas.
+
+## 🖼️ 10. Capturas de la Interfaz
 
 ### Pantalla Principal (Dashboard)
 Vista general de las métricas y accesos rápidos.
 ![Dashboard principal](/images/front.png)
+
