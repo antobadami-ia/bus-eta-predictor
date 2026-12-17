@@ -109,5 +109,10 @@ class ETAService:
                 "desvio_traza_m": round(desvio_m, 1),
                 "paradas_restantes": extra["paradas_restantes"],
             },
+            "v2": {
+                # NaN (por ejemplo, sin colectivo adelante) no se puede enviar en JSON
+                k: (None if val != val else round(float(val), 3))
+                for k, val in extra.items()
+            },
         }
     

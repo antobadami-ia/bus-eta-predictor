@@ -54,6 +54,7 @@ const flow = computed(() => {
 
 const statusText = (s) => STATUS[s] || 'En servicio'
 const fmtKm = (km) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(2)} km`)
+const fmtSeg = (s) => `${Math.floor(Math.round(s) / 60)} min ${Math.round(s) % 60} s`
 
 function weatherText(code) {
   const c = Number(code)
@@ -135,7 +136,7 @@ onMounted(loadDirection)
       <div>
         <h1>Ruta 1: cuánto falta para tu colectivo</h1>
         <p class="lede">
-          Estimamos la llegada con la ubicación del colectivo, la distancia a la parada, el tráfico y la hora del día.
+          Estimamos la llegada con la ubicación del colectivo, las paradas que faltan, el colectivo de adelante, el tráfico y la hora del día.
         </p>
       </div>
     </header>
@@ -296,6 +297,29 @@ onMounted(loadDirection)
                 <div><dt>Falta hasta la parada</dt><dd>{{ fmtKm(result.distancias.distancia_restante_km) }}</dd></div>
                 <div><dt>Desvío de la ruta</dt><dd>{{ Math.round(result.distancias.desvio_traza_m) }} m</dd></div>
                 <div><dt>Estado</dt><dd>{{ statusText(result.vehicle.current_status) }}</dd></div>
+              </dl>
+            </section>
+            <section v-if="result.v2">
+              <h3>Paradas y línea</h3>
+              <dl>
+                <div><dt>Paradas restantes</dt><dd>{{ result.v2.paradas_restantes }}</dd></div>
+                <div><dt>Próxima parada a</dt><dd>{{ fmtKm(result.v2.dist_proxima_parada_km) }}</dd></div>
+                <div v-if="result.v2.t_hist_entre_paradas != null">
+                  <dt>Tiempo típico desde la próxima parada</dt>
+                  <dd>{{ fmtSeg(result.v2.t_hist_entre_paradas) }}</dd>
+                </div>
+                <div>
+                  <dt>Colectivo de adelante</dt>
+                  <dd>{{ result.v2.gap_adelante_km == null ? 'No hay' : fmtKm(result.v2.gap_adelante_km) }}</dd>
+                </div>
+                <div v-if="result.v2.gap_adelante_km != null">
+                  <dt>¿Está detenido?</dt>
+                  <dd>{{ result.v2.adelante_detenido ? 'Sí' : 'No' }}</dd>
+                </div>
+                <div>
+                  <dt>Modelo usado</dt>
+                  <dd>{{ result.distancias.distancia_restante_km < 1 ? 'Cercano (< 1 km)' : 'General' }}</dd>
+                </div>
               </dl>
             </section>
           </div>
