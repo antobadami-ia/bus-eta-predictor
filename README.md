@@ -108,7 +108,7 @@ Para más detalles consultar el archivo "notebooks/02_eda_pipeline_M1"
 
 1. **Clonar el repositorio:**
 ```bash
-git clone --recurse-submodules -b v2-antonella https://github.com/antobadami-ia/bus-eta-predictor.git
+git clone --recurse-submodules https://github.com/antobadami-ia/bus-eta-predictor.git
 cd bus-eta-predictor
 
 ```
@@ -125,6 +125,8 @@ source venv/bin/activate
 ```bash
 pip install -r requirements.txt
 ```
+En `samples/dataset_muestra.csv` hay una muestra de un día de datos crudos.
+
 ## 🚀 6. Ejecución y Uso del Sistema (MVP)
 
 1. **Ejecutar el backend**
@@ -279,7 +281,19 @@ Frente al baseline físico, la v2 reduce el error global un 66 %.
 - El test abarca solo dos días hábiles, por lo que no se evaluó el desempeño en fines de semana.
 - La combinación final de modelos se eligió mirando los resultados de test, con diferencias pequeñas.
 - El bot registra posiciones cada cierto intervalo (cerca de 99 s en los datos de noviembre), lo que limita la precisión en distancias cortas.
+- El colectivo de adelante se calcula interpolando posiciones en el entrenamiento, pero en la API se usa la última posición reportada.
 
+### RMSE y revisión del objetivo
+
+| Modelo (mismo test) | MAE (s) | RMSE (s) |
+|---|---|---|
+| Baseline físico | 490,8 | 659,9 |
+| v1 | 181,1 | 263,2 |
+| v2 final | 165,0 | 245,3 |
+
+La v2 reduce el RMSE un 63 % frente al baseline y un 7 % frente a la v1.
+
+El objetivo global planteado inicialmente (MAE < 55 s y RMSE < 85 s) no se alcanza. Como el error crece con la distancia al destino, se reemplazó por metas de MAE según el tramo: se cumple la de más de 3 km, pero no las de menos de 1 km ni la de 1 a 3 km.
 
 ## 🎯 9. Conclusiones y Próximos Pasos
 
